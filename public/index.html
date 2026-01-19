@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meine Wunschliste</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 2rem auto; padding: 0 1rem; background-color: #f4f4f9; }
+        h1 { color: #e0234e; } /* NestJS Rot */
+        .card { background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 1.5rem; }
+        
+        /* Formular Styles */
+        input { padding: 8px; margin-right: 5px; border: 1px solid #ddd; border-radius: 4px; width: 60%; }
+        button { padding: 8px 15px; background-color: #e0234e; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background-color: #c01b40; }
+        
+        /* Listen Styles */
+        ul { list-style: none; padding: 0; }
+        li { background: white; border-bottom: 1px solid #eee; padding: 10px; display: flex; justify-content: space-between; align-items: center; }
+        li:first-child { border-top-left-radius: 8px; border-top-right-radius: 8px; }
+        li:last-child { border-bottom: none; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
+        
+        .btn-small { font-size: 0.8rem; background-color: #333; }
+        
+        /* Error & Info Boxen */
+        .error { color: red; margin-top: 10px; font-weight: bold; display: none; }
+        #detail-view { display: none; border: 1px solid #e0234e; background: #fff5f7; }
+    </style>
+</head>
+<body>
+
+    <h1>Meine Wunschliste</h1>
+
+    <div class="card">
+        <h3>Neuen Wunsch hinzufügen</h3>
+        <div style="display:flex;">
+            <input type="text" id="wishInput" placeholder="Beschreibung (z.B. Rotes Fahrrad)">
+            <button onclick="addWish()">Wünschen</button>
+        </div>
+        <div id="error-msg" class="error"></div>
+    </div>
+
+    <div id="detail-view" class="card">
+        <h3>Einzelner Wunsch (Details)</h3>
+        <p><strong>ID:</strong> <span id="detail-id"></span></p>
+        <p><strong>Beschreibung:</strong> <span id="detail-desc"></span></p>
+        <p><strong>Erstellt am:</strong> <span id="detail-date"></span></p>
+        <button class="btn-small" onclick="closeDetails()">Schließen</button>
+    </div>
+
+    <h3>Alle Wünsche</h3>
+    <ul id="wishList">
+        </ul>
+
+    <script>
+        const API_URL = '/wishlist';
+
+        // 1. Alle Wünsche laden beim Start
+        async function loadWishes() {
+            const response = await fetch(API_URL);
+            const wishes = await response.json();
+            const listElement = document.getElementById('wishList');
+            listElement.innerHTML = '';
+
+            wishes.forEach(wish => {
+                const li = document.createElement('li');
+                li.innerHTML = `
+                    <span>${wish.description}</span>
+                    <button class="btn-small" onclick="loadSingleWish('${wish.id}')">Details</button>
+                `;
+                listElement.appendChild(li);
+            });
+        }
+
+        // 2. Einen Wunsch hinzufügen
+        async function addWish() {
+            const input = document.getElementById('wishInput');
+            const errorBox = document.getElementById('error-msg');
+            const description = input.value;
+
+            // Fehlerbox zurücksetzen
+            errorBox.style.display = 'none';
+            errorBox.innerText = '';
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ description: description })
+                });
+
+                if (response.ok) {
+                    // Erfolg: Input leeren und Liste neu laden
+                    input.value = '';
+                    loadWishes();
+                } else {
+                    // Fehler: Server-Antwort anzeigen (z.B. Validierungsfehler)
+                    const errorData = await response.json();
+                    // NestJS sendet bei ValidationPipe Fehlern oft ein Array von Messages
+                    const message = Array.isArray(errorData.message) 
+                        ? errorData.message.join(', ') 
+                        : errorData.message;
+                    
+                    errorBox.innerText = 'Fehler: ' + message;
+                    errorBox.style.display = 'block';
+                }
+            } catch (err) {
+                console.error(err);
+                alert("Server nicht erreichbar!");
+            }
+        }
+
+        // 3. Einzelnen Wunsch laden (Testet GET /:id)
+        async function loadSingleWish(id) {
+            try {
+                const response = await fetch(`${API_URL}/${id}`);
+                if(!response.ok) throw new Error("Nicht gefunden");
+                
+                const wish = await response.json();
+                
+                document.getElementById('detail-id').innerText = wish.id;
+                document.getElementById('detail-desc').innerText = wish.description;
+                document.getElementById('detail-date').innerText = new Date(wish.createdAt).toLocaleString();
+                
+                document.getElementById('detail-view').style.display = 'block';
+            } catch (e) {
+                alert("Fehler beim Laden der Details!");
+            }
+        }
+
+        function closeDetails() {
+            document.getElementById('detail-view').style.display = 'none';
+        }
+
+        // Initiale Ladung
+        loadWishes();
+    </script>
+</body>
+</html>
